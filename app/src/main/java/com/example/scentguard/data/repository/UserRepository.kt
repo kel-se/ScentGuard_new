@@ -375,6 +375,24 @@ class UserRepository(
     }
 
     /**
+     * Updates the user email for a user.
+     */
+    suspend fun updateUserEmail(uid: String, email: String): Result<Unit> {
+        Log.d(TAG, "Updating user email for UID: $uid")
+        return try {
+            val db = firestore ?: return Result.failure(Exception("Firestore not initialized"))
+            withTimeout(TIMEOUT_MS) {
+                db.collection("users").document(uid).update("email", email).await()
+            }
+            Log.d(TAG, "User email updated successfully")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to update user email for $uid", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
      * Updates the FCM token for a user.
      */
     suspend fun updateFcmToken(uid: String, token: String): Result<Unit> {

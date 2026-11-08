@@ -55,6 +55,10 @@ fun ProfileScreen(
     val scrollState = rememberScrollState()
     val isNavVisible = scrollState.isScrollingUp()
 
+    LaunchedEffect(Unit) {
+        mainViewModel.reloadUserVerification()
+    }
+
     if (showAvatarPicker) {
         AvatarPickerSheet(
             onDismiss = { showAvatarPicker = false },
@@ -151,6 +155,14 @@ fun ProfileScreen(
                     
                     ProfileInfoCard(items = infoItems)
                     
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    EmailVerificationCard(
+                        mainViewModel = mainViewModel,
+                        user = user,
+                        snackbarHostState = snackbarHostState
+                    )
+                    
                     Spacer(modifier = Modifier.height(32.dp))
                     
                     SectionTitle("Security & Alerts")
@@ -199,6 +211,156 @@ fun ProfileScreen(
                     }
                 }
             )
+        }
+    }
+}
+
+@Composable
+fun EmailVerificationCard(
+    mainViewModel: MainViewModel,
+    user: UserProfile?,
+    snackbarHostState: SnackbarHostState
+) {
+    val scope = rememberCoroutineScope()
+    var showChangeEmailDialog by remember { mutableStateOf(false) }
+    var newEmailInput by remember { mutableStateOf("") }
+    var isChecking by remember { mutableStateOf(false) }
+
+    val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+    val isVerified = currentUser?.isEmailVerified ?: true
+
+    if (showChangeEmailDialog) {
+        AlertDialog(
+            onDismissRequest = { showChangeEmailDialog = false },
+            title = { Text("Change Email Address", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text("Enter your new email address. Firebase will send a verification link to confirm the update.", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = newEmailInput,
+                        onValueChange = { newEmailInput = it },
+                        label = { Text("New Email Address") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (newEmailInput.isBlank()) {
+                        scope.launch { snackbarHostState.showSnackbar("Email cannot be empty") }
+                        return@TextButton
+                    }
+                    mainViewModel.verifyBeforeUpdateEmail(newEmailInput.trim()) { success, msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg ?: (if (success) "Verification link sent!" else "Failed")) }
+                    }
+                    showChangeEmailDialog = false
+                    newEmailInput = ""
+                }) {
+                    Text("Send Verification", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChangeEmailDialog = false }) { Text("Cancel") }
+            },
+            shape = RoundedCornerShape(24.dp)
+        )
+    }
+
+    ScentGuardCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = 20.dp
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        modifier = Modifier.size(40.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Email, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text("Email Status", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isVerified) "Verified" else "Unverified",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isVerified) Color(0xFF34C759) else Color(0xFFFF9500)
+                        )
+                    }
+                }
+
+                TextButton(
+                    onClick = {
+                        isChecking = true
+                        mainViewModel.reloadUserVerification { verified ->
+                            isChecking = false
+                            scope.launch {
+                                snackbarHostState.showSnackbar(if (verified) "Email is verified!" else "Still unverified. Please check your inbox.")
+                            }
+                        }
+                    },
+                    enabled = !isChecking
+                ) {
+                    Text(if (isChecking) "Checking..." else "Refresh")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (!isVerified) {
+                Text(
+                    text = "Verifying your email ensures secure account recovery if you ever forget your password.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            mainViewModel.sendEmailVerification { success, msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg ?: "Done") }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        Text("Resend Email", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = { showChangeEmailDialog = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Change Email", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { showChangeEmailDialog = true }) {
+                        Text("Change Email Address", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
 }

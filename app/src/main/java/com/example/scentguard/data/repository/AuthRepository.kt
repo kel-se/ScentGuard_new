@@ -91,8 +91,17 @@ class AuthRepository(
         return try {
             val firebaseAuth = auth ?: return Result.failure(Exception("Firebase not initialized"))
             val result = firebaseAuth.createUserWithEmailAndPassword(email, password).await()
-            Log.d(TAG, "Sign up successful: ${result.user?.uid}")
-            Result.success(result.user)
+            val user = result.user
+            Log.d(TAG, "Sign up successful: ${user?.uid}")
+            
+            try {
+                user?.sendEmailVerification()?.await()
+                Log.d(TAG, "Verification email sent successfully")
+            } catch (e: Exception) {
+                Log.w(TAG, "Non-blocking: Failed to send verification email during signup: ${e.message}")
+            }
+            
+            Result.success(user)
         } catch (e: Exception) {
             Log.e(TAG, "Sign up failed for $email", e)
             Result.failure(e)
@@ -159,6 +168,49 @@ class AuthRepository(
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Password reset failed for $email", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendEmailVerification(): Result<Unit> {
+        Log.d(TAG, "Requesting email verification")
+        return try {
+            val user = currentUser ?: return Result.failure(Exception("No user logged in"))
+            user.sendEmailVerification().await()
+            Log.d(TAG, "Verification email sent successfully")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to send email verification", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reloadUser(): Result<Boolean> {
+        return try {
+            val user = currentUser ?: return Result.failure(Exception("No user logged in"))
+            user.reload().await()
+            
+            val updatedEmail = user.email
+            if (user.isEmailVerified && updatedEmail != null && userRepository != null) {
+                userRepository.updateUserEmail(user.uid, updatedEmail)
+            }
+            
+            Result.success(user.isEmailVerified)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to reload user", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun verifyBeforeUpdateEmail(newEmail: String): Result<Unit> {
+        Log.d(TAG, "Requesting email update verification for: $newEmail")
+        return try {
+            val user = currentUser ?: return Result.failure(Exception("No user logged in"))
+            user.verifyBeforeUpdateEmail(newEmail).await()
+            Log.d(TAG, "Email update verification sent to: $newEmail")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to initiate email update verification", e)
             Result.failure(e)
         }
     }
