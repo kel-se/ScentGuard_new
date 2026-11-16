@@ -1,27 +1,35 @@
-# Implementation Plan: Google Sign-In Error Handling & UI Improvement
+# Implementation Plan: Email Verification & Change Email Address (Updated)
 
-Improve Google Sign-In error mapping and present user-friendly inline error notices on the Login screen, ensuring clean handling of cancellations, missing accounts, and network errors without altering any backend authentication logic.
+Implement email verification on registration and account settings management (`sendEmailVerification`, `reload()`, `verifyBeforeUpdateEmail`) in the ScentGuard Android app while strictly preserving all backend rules and authentication architecture.
 
-## User Review Required
+## User Review Required & Additional Requirements
 
 > [!IMPORTANT]
-> - **Zero Backend Changes**: Firebase Authentication, Google Sign-In API options, ViewModels, and repositories remain completely untouched.
-> - **Cancellation Handling**: User cancellation of Google Sign-In will be treated as a normal user action with no error displayed.
-> - **Inline Error Notice UI**: A modern, subtle, soft-neutral/light-red error banner with an icon will be added to the Login screen for authentication errors.
+> - **Firestore Synchronization**: After `verifyBeforeUpdateEmail()` is confirmed via `reload()`, update only the email field in the existing Firestore user document without duplicating records or changing UID, role, or restaurant ID.
+> - **Non-Blocking Registration**: If `sendEmailVerification()` fails during signup due to network or rate limits, account registration still succeeds and the user accesses ScentGuard normally with an option to resend later.
+> - **Automatic Verification Refresh**: Automatically reload user auth state (`reload()`) when the Profile screen becomes active or the app resumes.
+> - **Google Sign-In**: Inspect actual Firebase `isEmailVerified` property.
+> - **Compatibility**: Firebase Auth BoM 33.10.0 fully supports `verifyBeforeUpdateEmail()`.
 
 ## Proposed Changes
 
-### UI Layer
+### Repository & Data Layer
 
-#### [MODIFY] [LoginScreen.kt](file:///Users/michaelangelotorre/StudioProjects/ScentGuard_new/app/src/main/java/com/example/scentguard/ui/screens/login/LoginScreen.kt)
-- Add state for inline authentication error message (`errorMessage`).
-- Implement user-friendly error mapping for Google Sign-In exceptions and login failures:
-  - **Cancellation (`GetCredentialCancellationException`)**: Ignore / treat as normal user action.
-  - **No account / missing profile**: "No account found. Please sign up first or try another sign-in method."
-  - **Network / Connection issue**: "Connection problem. Please check your internet connection and try again."
-  - **General Google failure**: "Unable to sign in with Google. Please try again."
-- Create a reusable `AuthErrorNotice` composable component adhering to ScentGuard's design (soft-neutral/light-red error background, warning icon, rounded corners, concise text).
-- Position the error notice within the Login screen form flow.
+#### [MODIFY] [AuthRepository.kt](file:///Users/michaelangelotorre/StudioProjects/ScentGuard_new/app/src/main/java/com/example/scentguard/data/repository/AuthRepository.kt)
+- In `signUp`, invoke `sendEmailVerification()` non-blockingly (catching any exception so registration is not blocked).
+- Add helper methods:
+  - `sendEmailVerification()`: Resends verification email with error handling.
+  - `reloadUser()`: Reloads user auth state and returns `isEmailVerified`.
+  - `verifyBeforeUpdateEmail(newEmail: String)`: Updates email verification via Firebase Auth.
+  - `updateFirestoreEmail(email: String)`: Updates the email field in the user's existing Firestore profile (`users/{uid}`) without altering other fields.
+
+### UI & ViewModel Layer
+
+#### [MODIFY] [ProfileScreen.kt](file:///Users/michaelangelotorre/StudioProjects/ScentGuard_new/app/src/main/java/com/example/scentguard/ui/screens/profile/ProfileScreen.kt)
+- Add Email Verification & Change Email section card.
+- Display current email and Verified / Unverified status badge.
+- Provide "Resend Verification" button and "Change Email" dialog.
+- Trigger `reloadUser()` on screen entry / resume to auto-refresh verification status.
 
 ## Verification Plan
 
@@ -29,6 +37,7 @@ Improve Google Sign-In error mapping and present user-friendly inline error noti
 - Run `./gradlew app:assembleDebug` to verify compilation.
 
 ### Manual Verification
-- Test canceling Google Sign-In (verify no error is shown).
-- Test invalid login / network errors (verify friendly error notice appears).
-- Test email/password login remains fully functional.
+- Register new email/password account and verify registration succeeds even if verification email fails.
+- Test resending verification email from Profile screen.
+- Test changing email via `verifyBeforeUpdateEmail` and Firestore profile email synchronization.
+- Confirm Google Sign-In accounts correctly reflect verification status.

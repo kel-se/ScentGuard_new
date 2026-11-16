@@ -221,4 +221,41 @@ class MainViewModel(
             _isUserAuthenticated.value = false
         }
     }
+
+    fun sendEmailVerification(onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                authRepository.sendEmailVerification()
+            }
+            if (result.isSuccess) {
+                onResult(true, "Verification email sent successfully.")
+            } else {
+                onResult(false, result.exceptionOrNull()?.message ?: "Failed to send verification email.")
+            }
+        }
+    }
+
+    fun reloadUserVerification(onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                authRepository.reloadUser()
+            }
+            val verified = result.getOrDefault(false)
+            onResult(verified)
+            fetchUserProfile()
+        }
+    }
+
+    fun verifyBeforeUpdateEmail(newEmail: String, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                authRepository.verifyBeforeUpdateEmail(newEmail)
+            }
+            if (result.isSuccess) {
+                onResult(true, "Verification link sent to $newEmail. Please check your new inbox to complete the update.")
+            } else {
+                onResult(false, result.exceptionOrNull()?.message ?: "Failed to update email.")
+            }
+        }
+    }
 }
