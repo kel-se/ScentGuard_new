@@ -211,7 +211,14 @@ class AuthRepository(
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initiate email update verification", e)
-            Result.failure(e)
+            val msg = if (e.message?.contains("sensitive", ignoreCase = true) == true ||
+                        e.message?.contains("recent-login", ignoreCase = true) == true ||
+                        e.message?.contains("credential", ignoreCase = true) == true) {
+                "For your security, changing your email requires recent authentication. Please log out and sign back in, then try again."
+            } else {
+                e.message ?: "Failed to update email."
+            }
+            Result.failure(Exception(msg))
         }
     }
 }
